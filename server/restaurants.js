@@ -39,7 +39,7 @@ publicRouter.get('/', async (req, res) => {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const sql = `
-      SELECT id, owner_id, name, cuisine, location, image_url, rating, delivery_mins, min_order, is_open
+      SELECT id, name, cuisine, location, image_url, rating, delivery_mins, min_order, is_open
       FROM restaurants
       ${whereClause}
       ORDER BY id ASC
@@ -65,7 +65,7 @@ publicRouter.get('/:id', async (req, res) => {
     }
 
     const restResult = await db.query(
-      `SELECT id, owner_id, name, cuisine, location, image_url, rating, delivery_mins, min_order, is_open
+      `SELECT id, name, cuisine, location, image_url, rating, delivery_mins, min_order, is_open
        FROM restaurants
        WHERE id = $1`,
       [restaurantId]

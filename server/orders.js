@@ -13,6 +13,11 @@ const customerRouter = express.Router();
 const restaurantRouter = express.Router();
 
 const DELIVERY_FEE = 20;
+const PHONE_REGEX = /^\+?[0-9][0-9\s-]{7,13}$/;
+const MAX_CART_LINES = 50;
+const MAX_QTY_PER_ITEM = 20;
+const MAX_PLACE_LENGTH = 200;
+const MAX_NOTE_LENGTH = 300;
 
 const ALLOWED_TRANSITIONS = {
   PLACED: ['ACCEPTED', 'REJECTED'],
@@ -72,11 +77,17 @@ customerRouter.post('/', async (req, res) => {
   if (rawItems.length === 0) {
     return res.status(400).json({ error: 'Cart cannot be empty' });
   }
-  if (!deliveryPlace) {
-    return res.status(400).json({ error: 'Delivery place (hostel/block/room) is required' });
+  if (rawItems.length > MAX_CART_LINES) {
+    return res.status(400).json({ error: `A cart can have at most ${MAX_CART_LINES} different items` });
   }
-  if (!phone || phone.length < 8) {
+  if (!deliveryPlace || deliveryPlace.length > MAX_PLACE_LENGTH) {
+    return res.status(400).json({ error: `Delivery place (hostel/block/room) is required, up to ${MAX_PLACE_LENGTH} characters` });
+  }
+  if (!PHONE_REGEX.test(phone)) {
     return res.status(400).json({ error: 'Valid contact phone number is required' });
+  }
+  if (note.length > MAX_NOTE_LENGTH) {
+    return res.status(400).json({ error: `Note can be at most ${MAX_NOTE_LENGTH} characters` });
   }
 
   // Merge duplicate menuItemId entries and validate quantities
@@ -88,8 +99,8 @@ customerRouter.post('/', async (req, res) => {
     if (!Number.isInteger(menuItemId) || menuItemId <= 0) {
       return res.status(400).json({ error: 'Invalid menuItemId in order items' });
     }
-    if (!Number.isInteger(quantity) || quantity < 1) {
-      return res.status(400).json({ error: 'Item quantity must be at least 1' });
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QTY_PER_ITEM) {
+      return res.status(400).json({ error: `Item quantity must be between 1 and ${MAX_QTY_PER_ITEM}` });
     }
 
     qtyByMenuItem.set(menuItemId, (qtyByMenuItem.get(menuItemId) || 0) + quantity);
@@ -121,7 +132,8 @@ customerRouter.post('/', async (req, res) => {
     const menuResult = await client.query(
       `SELECT id, restaurant_id, name, price, in_stock
        FROM menu_items
-       WHERE id = ANY($1::int[])`,
+       WHERE id = ANY($1::int[])
+       FOR SHARE`, // blocks an owner marking a dish out of stock mid-checkout, so the stock check below stays true until COMMIT
       [menuItemIds]
     );
 
@@ -358,13 +370,17 @@ restaurantRouter.patch('/orders/:id/status', async (req, res) => {
       return res.status(400).json({ error: 'Invalid status change' });
     }
 
+    // Re-checks the old status inside the UPDATE so two simultaneous requests cannot both move the same order.
     const updated = await db.query(
       `UPDATE orders
        SET status = $1
-       WHERE id = $2
+       WHERE id = $2 AND status = $3
        RETURNING id, user_id, restaurant_id, delivery_place, phone, note, total, status, created_at`,
-      [nextStatus, orderId]
+      [nextStatus, orderId, order.status]
     );
+    if (updated.rows.length === 0) {
+      return res.status(409).json({ error: 'The order changed in the meantime. Refresh and try again.' });
+    }
 
     return res.json(updated.rows[0]);
   } catch (err) {

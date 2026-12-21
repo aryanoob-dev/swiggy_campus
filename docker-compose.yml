@@ -1,0 +1,48 @@
+# One command: docker compose up --build   ->   http://localhost:8080
+# Only the web container is published. The database and API stay on the private network,
+# so every request reaches the API through nginx (which is what the rate limiter's TRUST_PROXY expects).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: swiggy
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-swiggy_dev_password}
+      POSTGRES_DB: swiggy_campus
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U swiggy -d swiggy_campus"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  server:
+    build: ./server
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://swiggy:${DB_PASSWORD:-swiggy_dev_password}@db:5432/swiggy_campus
+      # Development default. For anything public set NODE_ENV=production and a real JWT_SECRET
+      # (openssl rand -hex 32) in .env: the server refuses to start in production with a weak one.
+      JWT_SECRET: ${JWT_SECRET:-change-me-dev-only-secret}
+      NODE_ENV: ${NODE_ENV:-development}
+      SEED_DEMO: ${SEED_DEMO:-true}
+      TRUST_PROXY: "1"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  web:
+    build: ./client
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-8080}:80"
+
+volumes:
+  pgdata:

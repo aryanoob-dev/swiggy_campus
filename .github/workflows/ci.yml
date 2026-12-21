@@ -33,10 +33,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm
@@ -58,15 +58,20 @@ jobs:
           if ! command -v psql >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y postgresql-client
           fi
-          PGPASSWORD=ci_password psql -h localhost -U postgres -d swiggy_campus -f server/schema.sql
+          PGPASSWORD=ci_password psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d swiggy_campus -f server/schema.sql
+          # Sponsorship migration, run twice to prove it is re-runnable
+          PGPASSWORD=ci_password psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d swiggy_campus -f server/sponsorship.sql
+          PGPASSWORD=ci_password psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d swiggy_campus -f server/sponsorship.sql
 
       - name: Seed database (verify idempotency)
         working-directory: server
         run: |
           node seed.js
           node seed.js
+          node seed.sponsorship.js
+          node seed.sponsorship.js
 
-      - name: Run API smoke tests
+      - name: Run unit + API smoke tests
         working-directory: server
         run: npm test
 
@@ -76,10 +81,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js 20
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 20
           cache: npm

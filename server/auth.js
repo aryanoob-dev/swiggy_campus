@@ -12,6 +12,12 @@ const db = require('./db');
 const router = express.Router();
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PHONE_REGEX = /^\+?[0-9][0-9\s-]{7,13}$/;
+// bcrypt ignores everything after 72 bytes and slows down on huge inputs, so cap the length.
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 72;
+// Compared against when the email is unknown, so a miss takes as long as a wrong password (no email enumeration by timing).
+const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 10);
 
 function getJwtSecret() {
   if (!process.env.JWT_SECRET) {
@@ -30,7 +36,9 @@ function signToken(user) {
 
 /**
  * POST /api/auth/register
- * Registers a new customer (default) or restaurant account and returns { token, user }.
+ * Registers a new customer account and returns { token, user }.
+ * Restaurant and verifier accounts are never self-service: restaurants are created by an admin
+ * (server/create-restaurant.js) and the verifier is seeded, so a stranger cannot become a sponsor.
  */
 router.post('/register', async (req, res) => {
   try {
@@ -40,17 +48,20 @@ router.post('/register', async (req, res) => {
     const password = typeof req.body.password === 'string' ? req.body.password : '';
     const role = req.body.role ? String(req.body.role).trim() : 'customer';
 
-    if (!name) {
-      return res.status(400).json({ error: 'Name is required' });
+    if (!name || name.length > 100) {
+      return res.status(400).json({ error: 'Name is required (up to 100 characters)' });
     }
-    if (!email || !EMAIL_REGEX.test(email)) {
+    if (!email || email.length > 150 || !EMAIL_REGEX.test(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
-    if (password.length < 6) {
-      return res.status(400).json({ error: 'Password must be at least 6 characters long' });
+    if (phone && !PHONE_REGEX.test(phone)) {
+      return res.status(400).json({ error: 'Please enter a valid phone number' });
     }
-    if (!['customer', 'restaurant'].includes(role)) {
-      return res.status(400).json({ error: "Role must be 'customer' or 'restaurant'" });
+    if (password.length < PASSWORD_MIN || password.length > PASSWORD_MAX) {
+      return res.status(400).json({ error: `Password must be ${PASSWORD_MIN}-${PASSWORD_MAX} characters long` });
+    }
+    if (role !== 'customer') {
+      return res.status(403).json({ error: 'Restaurant accounts are created by the Swiggy Campus team. Sign up as a customer.' });
     }
 
     const existing = await db.query('SELECT id FROM users WHERE email = $1', [email]);
@@ -100,7 +111,7 @@ router.post('/login', async (req, res) => {
     if (!email || !EMAIL_REGEX.test(email)) {
       return res.status(400).json({ error: 'Please enter a valid email address' });
     }
-    if (!password) {
+    if (!password || password.length > PASSWORD_MAX) {
       return res.status(400).json({ error: 'Password is required' });
     }
 
@@ -109,13 +120,9 @@ router.post('/login', async (req, res) => {
       [email]
     );
 
-    if (result.rows.length === 0) {
-      return res.status(401).json({ error: 'Invalid email or password' });
-    }
-
     const user = result.rows[0];
-    const passwordMatches = await bcrypt.compare(password, user.password_hash);
-    if (!passwordMatches) {
+    const passwordMatches = await bcrypt.compare(password, user ? user.password_hash : DUMMY_HASH);
+    if (!user || !passwordMatches) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 

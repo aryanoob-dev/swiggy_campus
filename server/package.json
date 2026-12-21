@@ -6,14 +6,16 @@
   "scripts": {
     "start": "node index.js",
     "dev": "node --watch index.js",
-    "seed": "node seed.js",
-    "test": "node smoke-test.js"
+    "seed": "node seed.js && node seed.sponsorship.js",
+    "test": "node --test sponsorship/*.test.js && node smoke-test.js && node sponsorship-smoke-test.js && node security-test.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
+    "express-rate-limit": "^8.7.6",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.13.0"
   }

@@ -4,7 +4,8 @@
  * Automatically attaches the stored JWT token and throws clean errors on failure.
  */
 
-export const API_BASE = 'http://localhost:5000/api';
+// Set VITE_API_URL at build time (docker uses /api behind nginx); the default is for local development.
+export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 const AUTH_STORAGE_KEY = 'swiggy_campus_auth';
 
 export async function request(path, options = {}) {

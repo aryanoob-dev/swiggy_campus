@@ -175,6 +175,9 @@ export default function Cart() {
               <span>To Pay</span>
               <span>₹{grandTotal}</span>
             </div>
+            <p className="muted small-text" style={{ marginTop: 8 }}>
+              Pay on delivery: cash or UPI to the delivery person. Online payment is not available yet.
+            </p>
           </div>
         </div>
 
@@ -188,6 +191,7 @@ export default function Cart() {
               <label htmlFor="delivery-place">Hostel / Block / Room</label>
               <input
                 id="delivery-place"
+                maxLength={200}
                 type="text"
                 required
                 value={placeInput}
@@ -200,6 +204,7 @@ export default function Cart() {
               <label htmlFor="delivery-phone">Phone Number</label>
               <input
                 id="delivery-phone"
+                maxLength={15}
                 type="tel"
                 required
                 value={phone}
@@ -212,6 +217,7 @@ export default function Cart() {
               <label htmlFor="delivery-note">Cooking / Delivery Note (optional)</label>
               <textarea
                 id="delivery-note"
+                maxLength={300}
                 rows={2}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
